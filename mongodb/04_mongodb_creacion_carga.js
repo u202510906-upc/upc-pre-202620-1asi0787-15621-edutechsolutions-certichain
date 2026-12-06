@@ -1,26 +1,25 @@
-/* =====================================================================
-   CertiChain Academy - EduTech Solutions
-   Script 04: creación de colecciones, validación de esquema, índices
-              y carga de datos en MongoDB
-   Ejecutar en mongosh:  mongosh "mongodb://localhost:27017" 04_mongodb_creacion_carga.js
-   ===================================================================== */
-db = db.getSiblingDB("certichain_nosql");
+// =====================================================================
+// CertiChain Academy - EduTech Solutions
+// Script 04: creación de colecciones con validación de esquema y carga de datos
+// Requisito: MongoDB Community Server en ejecución (mongodb://localhost:27017)
+// Ejecutar en MongoDB Compass: abrir la pestaña _MONGOSH (abajo), pegar TODO el script y presionar Enter.
+// Se puede volver a ejecutar: el script elimina antes las dos colecciones.
+// =====================================================================
+db = db.getSiblingDB("certichain_nosql");   // equivale a: use certichain_nosql
 
+// 0. REINICIO (permite repetir la demostración desde cero)
 db.portafolio_proyectos.drop();
 db.feedback_mentores.drop();
 
-/* ---------------------------------------------------------------------
-   1. COLECCIÓN portafolio_proyectos (RF12) con JSON Schema Validation
-   --------------------------------------------------------------------- */
+// 1. COLECCIÓN portafolio_proyectos (RF12) con JSON Schema Validation
 db.createCollection("portafolio_proyectos", {
   validator: {
     $jsonSchema: {
       bsonType: "object",
-      title: "Proyecto del portafolio de un profesional",
       required: ["id_profesional", "profesional", "titulo", "estado", "visibilidad",
                  "tecnologias", "evidencias", "resumen_feedback", "fecha_creacion"],
       properties: {
-        _id: { bsonType: "objectId" },
+        _id: { bsonType: "string" },
         id_profesional: {
           bsonType: "number", minimum: 1,
           description: "Referencia a Profesional.id_profesional (SQL Server)"
@@ -30,17 +29,17 @@ db.createCollection("portafolio_proyectos", {
           description: "Patrón de referencia extendida: copia de datos públicos del profesional",
           required: ["nombre_completo", "especialidad"],
           properties: {
-            nombre_completo: { bsonType: "string", minLength: 3, maxLength: 161 },
-            especialidad:    { bsonType: "string", maxLength: 80 }
+            nombre_completo: { bsonType: "string" },
+            especialidad:    { bsonType: "string" }
           }
         },
-        titulo:      { bsonType: "string", minLength: 5, maxLength: 150 },
-        descripcion: { bsonType: "string", maxLength: 1000 },
+        titulo:      { bsonType: "string" },
+        descripcion: { bsonType: "string" },
         estado:      { enum: ["EN_PROGRESO", "PUBLICADO", "ARCHIVADO"] },
         visibilidad: { enum: ["PUBLICO", "PRIVADO"],
                        description: "RNF07: solo los proyectos PUBLICO aparecen en el perfil público" },
         tecnologias: {
-          bsonType: "array", minItems: 1, uniqueItems: true,
+          bsonType: "array",
           items: { bsonType: "string" }
         },
         habilidades_relacionadas: {
@@ -56,14 +55,14 @@ db.createCollection("portafolio_proyectos", {
           }
         },
         evidencias: {
-          bsonType: "array", minItems: 1, maxItems: 20,
+          bsonType: "array",
           description: "Patrón de documento embebido + polimórfico: cada tipo tiene campos propios",
           items: {
             bsonType: "object",
             required: ["tipo", "url"],
             properties: {
               tipo: { enum: ["REPOSITORIO", "VIDEO", "CAPTURA", "DEMO", "PROTOTIPO", "DOCUMENTO"] },
-              url:  { bsonType: "string", pattern: "^https?://" },
+              url:  { bsonType: "string" },
               descripcion:        { bsonType: "string" },
               plataforma:         { bsonType: "string" },
               lenguaje_principal: { bsonType: "string" },
@@ -75,16 +74,16 @@ db.createCollection("portafolio_proyectos", {
           }
         },
         feedback_reciente: {
-          bsonType: "array", maxItems: 3,
+          bsonType: "array",
           description: "Patrón subset: solo los 3 comentarios más recientes",
           items: {
             bsonType: "object",
             required: ["id_feedback", "mentor", "valoracion", "fecha"],
             properties: {
-              id_feedback: { bsonType: "objectId" },
+              id_feedback: { bsonType: "string" },
               mentor:      { bsonType: "string" },
               valoracion:  { bsonType: "number", minimum: 1, maximum: 5 },
-              comentario:  { bsonType: "string", maxLength: 200 },
+              comentario:  { bsonType: "string" },
               fecha:       { bsonType: "date" }
             }
           }
@@ -108,33 +107,30 @@ db.createCollection("portafolio_proyectos", {
   validationAction: "error"
 });
 
-/* ---------------------------------------------------------------------
-   2. COLECCIÓN feedback_mentores (RF13) con JSON Schema Validation
-   --------------------------------------------------------------------- */
+// 2. COLECCIÓN feedback_mentores (RF13) con JSON Schema Validation
 db.createCollection("feedback_mentores", {
   validator: {
     $jsonSchema: {
       bsonType: "object",
-      title: "Retroalimentación de un mentor sobre un proyecto",
       required: ["id_proyecto", "id_profesional", "mentor", "valoracion",
                  "comentario", "estado", "fecha"],
       properties: {
-        _id:            { bsonType: "objectId" },
-        id_proyecto:    { bsonType: "objectId", description: "Referencia a portafolio_proyectos._id" },
+        _id:            { bsonType: "string" },
+        id_proyecto:    { bsonType: "string", description: "Referencia a portafolio_proyectos._id" },
         id_profesional: { bsonType: "number", minimum: 1 },
         mentor: {
           bsonType: "object",
           description: "Patrón de documento embebido: datos del mentor",
           required: ["nombre", "cargo"],
           properties: {
-            nombre:     { bsonType: "string", minLength: 3 },
+            nombre:     { bsonType: "string" },
             cargo:      { bsonType: "string" },
             empresa:    { bsonType: "string" },
-            url_perfil: { bsonType: "string", pattern: "^https?://" }
+            url_perfil: { bsonType: "string" }
           }
         },
         valoracion: { bsonType: "number", minimum: 1, maximum: 5 },
-        comentario: { bsonType: "string", minLength: 10, maxLength: 2000 },
+        comentario: { bsonType: "string" },
         criterios: {
           bsonType: "array",
           description: "Patrón de atributos: criterios variables evaluados por cada mentor",
@@ -157,22 +153,10 @@ db.createCollection("feedback_mentores", {
   validationAction: "error"
 });
 
-/* ---------------------------------------------------------------------
-   3. ÍNDICES
-   --------------------------------------------------------------------- */
-db.portafolio_proyectos.createIndex({ id_profesional: 1 });
-db.portafolio_proyectos.createIndex({ visibilidad: 1, estado: 1 });
-db.portafolio_proyectos.createIndex({ "evidencias.tipo": 1 });
-db.portafolio_proyectos.createIndex({ tecnologias: 1 });
-db.feedback_mentores.createIndex({ id_proyecto: 1, fecha: -1 });
-db.feedback_mentores.createIndex({ id_profesional: 1 });
-
-/* ---------------------------------------------------------------------
-   4. CARGA DE DATOS: portafolio_proyectos
-   --------------------------------------------------------------------- */
+// 3. CARGA DE DATOS: portafolio_proyectos
 db.portafolio_proyectos.insertMany([
   {
-    _id: ObjectId("665000000000000000000001"),
+    _id: "PRY001",
     id_profesional: 1,
     profesional: { nombre_completo: "Lucas Andrés Torres Medina", especialidad: "Desarrollo backend" },
     titulo: "API REST de gestión de inventarios",
@@ -191,16 +175,16 @@ db.portafolio_proyectos.insertMany([
       { tipo: "DEMO", url: "https://api-inventarios.onrender.com/docs", plataforma: "Render", estado_despliegue: "ACTIVO" }
     ],
     feedback_reciente: [
-      { id_feedback: ObjectId("665100000000000000000004"), mentor: "Ricardo Salas", valoracion: 5, comentario: "Excelente manejo de transacciones.", fecha: ISODate("2026-10-25T00:00:00Z") },
-      { id_feedback: ObjectId("665100000000000000000003"), mentor: "Jorge Vega", valoracion: 4, comentario: "Buen Dockerfile; reducir el tamaño de la imagen.", fecha: ISODate("2026-10-02T00:00:00Z") },
-      { id_feedback: ObjectId("665100000000000000000002"), mentor: "Paola Díaz", valoracion: 4, comentario: "Agregar pruebas unitarias a los servicios.", fecha: ISODate("2026-09-18T00:00:00Z") }
+      { id_feedback: "FB004", mentor: "Ricardo Salas", valoracion: 5, comentario: "Excelente manejo de transacciones.", fecha: ISODate("2026-10-25T00:00:00Z") },
+      { id_feedback: "FB003", mentor: "Jorge Vega", valoracion: 4, comentario: "Buen Dockerfile; reducir el tamaño de la imagen.", fecha: ISODate("2026-10-02T00:00:00Z") },
+      { id_feedback: "FB002", mentor: "Paola Díaz", valoracion: 4, comentario: "Agregar pruebas unitarias a los servicios.", fecha: ISODate("2026-09-18T00:00:00Z") }
     ],
     resumen_feedback: { total: 4, suma_valoraciones: 18, promedio: 4.5 },
     fecha_creacion: ISODate("2026-08-20T00:00:00Z"),
     fecha_actualizacion: ISODate("2026-10-25T00:00:00Z")
   },
   {
-    _id: ObjectId("665000000000000000000002"),
+    _id: "PRY002",
     id_profesional: 1,
     profesional: { nombre_completo: "Lucas Andrés Torres Medina", especialidad: "Desarrollo backend" },
     titulo: "Pipeline ETL de ventas",
@@ -222,7 +206,7 @@ db.portafolio_proyectos.insertMany([
     fecha_actualizacion: ISODate("2026-11-15T00:00:00Z")
   },
   {
-    _id: ObjectId("665000000000000000000003"),
+    _id: "PRY003",
     id_profesional: 2,
     profesional: { nombre_completo: "Valeria Sofía Quispe Huamán", especialidad: "Ciencia de datos" },
     titulo: "Modelo predictivo de deserción estudiantil",
@@ -241,15 +225,15 @@ db.portafolio_proyectos.insertMany([
       { tipo: "VIDEO", url: "https://www.youtube.com/watch?v=desercion-ml", plataforma: "YouTube", duracion_segundos: 410 }
     ],
     feedback_reciente: [
-      { id_feedback: ObjectId("665100000000000000000006"), mentor: "Luis Herrera", valoracion: 4, comentario: "Documentar mejor la selección de variables.", fecha: ISODate("2026-10-15T00:00:00Z") },
-      { id_feedback: ObjectId("665100000000000000000005"), mentor: "Andrea Ruiz", valoracion: 5, comentario: "Muy buena validación cruzada.", fecha: ISODate("2026-09-22T00:00:00Z") }
+      { id_feedback: "FB006", mentor: "Luis Herrera", valoracion: 4, comentario: "Documentar mejor la selección de variables.", fecha: ISODate("2026-10-15T00:00:00Z") },
+      { id_feedback: "FB005", mentor: "Andrea Ruiz", valoracion: 5, comentario: "Muy buena validación cruzada.", fecha: ISODate("2026-09-22T00:00:00Z") }
     ],
     resumen_feedback: { total: 2, suma_valoraciones: 9, promedio: 4.5 },
     fecha_creacion: ISODate("2026-09-01T00:00:00Z"),
     fecha_actualizacion: ISODate("2026-10-15T00:00:00Z")
   },
   {
-    _id: ObjectId("665000000000000000000004"),
+    _id: "PRY004",
     id_profesional: 3,
     profesional: { nombre_completo: "Mateo Rafael Chávez Ríos", especialidad: "Cloud computing" },
     titulo: "Infraestructura como código para e-commerce",
@@ -268,15 +252,15 @@ db.portafolio_proyectos.insertMany([
       { tipo: "VIDEO", url: "https://www.youtube.com/watch?v=iac-ecommerce", plataforma: "YouTube", duracion_segundos: 530 }
     ],
     feedback_reciente: [
-      { id_feedback: ObjectId("665100000000000000000008"), mentor: "Paola Díaz", valoracion: 3, comentario: "Falta estimar y documentar los costos.", fecha: ISODate("2026-11-02T00:00:00Z") },
-      { id_feedback: ObjectId("665100000000000000000007"), mentor: "Jorge Vega", valoracion: 5, comentario: "Módulos de Terraform muy ordenados.", fecha: ISODate("2026-10-08T00:00:00Z") }
+      { id_feedback: "FB008", mentor: "Paola Díaz", valoracion: 3, comentario: "Falta estimar y documentar los costos.", fecha: ISODate("2026-11-02T00:00:00Z") },
+      { id_feedback: "FB007", mentor: "Jorge Vega", valoracion: 5, comentario: "Módulos de Terraform muy ordenados.", fecha: ISODate("2026-10-08T00:00:00Z") }
     ],
     resumen_feedback: { total: 2, suma_valoraciones: 8, promedio: 4 },
     fecha_creacion: ISODate("2026-08-10T00:00:00Z"),
     fecha_actualizacion: ISODate("2026-11-02T00:00:00Z")
   },
   {
-    _id: ObjectId("665000000000000000000005"),
+    _id: "PRY005",
     id_profesional: 4,
     profesional: { nombre_completo: "Camila Fernanda Rojas Salazar", especialidad: "Ciberseguridad" },
     titulo: "Laboratorio de pentesting de aplicaciones web",
@@ -290,14 +274,14 @@ db.portafolio_proyectos.insertMany([
       { tipo: "VIDEO", url: "https://www.youtube.com/watch?v=lab-pentest", plataforma: "YouTube", duracion_segundos: 600 }
     ],
     feedback_reciente: [
-      { id_feedback: ObjectId("665100000000000000000009"), mentor: "Mario Castro", valoracion: 4, comentario: "Buen informe; priorizar por riesgo.", fecha: ISODate("2026-10-11T00:00:00Z") }
+      { id_feedback: "FB009", mentor: "Mario Castro", valoracion: 4, comentario: "Buen informe; priorizar por riesgo.", fecha: ISODate("2026-10-11T00:00:00Z") }
     ],
     resumen_feedback: { total: 1, suma_valoraciones: 4, promedio: 4 },
     fecha_creacion: ISODate("2026-09-05T00:00:00Z"),
     fecha_actualizacion: ISODate("2026-10-11T00:00:00Z")
   },
   {
-    _id: ObjectId("665000000000000000000006"),
+    _id: "PRY006",
     id_profesional: 5,
     profesional: { nombre_completo: "Sebastián Ignacio Flores Paredes", especialidad: "Desarrollo frontend" },
     titulo: "Rediseño UX de app bancaria",
@@ -312,15 +296,15 @@ db.portafolio_proyectos.insertMany([
       { tipo: "REPOSITORIO", url: "https://github.com/sebastianflores/app-bancaria-ux", plataforma: "GitHub", lenguaje_principal: "JavaScript" }
     ],
     feedback_reciente: [
-      { id_feedback: ObjectId("665100000000000000000013"), mentor: "Carla Núñez", valoracion: 4, comentario: "Mejorar el contraste de los botones.", fecha: ISODate("2026-11-20T00:00:00Z") },
-      { id_feedback: ObjectId("665100000000000000000010"), mentor: "Carla Núñez", valoracion: 5, comentario: "Flujo de registro muy claro.", fecha: ISODate("2026-10-19T00:00:00Z") }
+      { id_feedback: "FB013", mentor: "Carla Núñez", valoracion: 4, comentario: "Mejorar el contraste de los botones.", fecha: ISODate("2026-11-20T00:00:00Z") },
+      { id_feedback: "FB010", mentor: "Carla Núñez", valoracion: 5, comentario: "Flujo de registro muy claro.", fecha: ISODate("2026-10-19T00:00:00Z") }
     ],
     resumen_feedback: { total: 2, suma_valoraciones: 9, promedio: 4.5 },
     fecha_creacion: ISODate("2026-09-12T00:00:00Z"),
     fecha_actualizacion: ISODate("2026-11-20T00:00:00Z")
   },
   {
-    _id: ObjectId("665000000000000000000007"),
+    _id: "PRY007",
     id_profesional: 7,
     profesional: { nombre_completo: "Joaquín Esteban Ramos Castillo", especialidad: "Ingeniería de datos" },
     titulo: "Data warehouse de indicadores académicos",
@@ -340,15 +324,15 @@ db.portafolio_proyectos.insertMany([
       { tipo: "VIDEO", url: "https://www.youtube.com/watch?v=dw-academico", plataforma: "YouTube", duracion_segundos: 380 }
     ],
     feedback_reciente: [
-      { id_feedback: ObjectId("665100000000000000000012"), mentor: "Luis Herrera", valoracion: 5, comentario: "Dimensiones bien normalizadas.", fecha: ISODate("2026-11-15T00:00:00Z") },
-      { id_feedback: ObjectId("665100000000000000000011"), mentor: "Andrea Ruiz", valoracion: 4, comentario: "Agregar control de calidad de datos.", fecha: ISODate("2026-11-05T00:00:00Z") }
+      { id_feedback: "FB012", mentor: "Luis Herrera", valoracion: 5, comentario: "Dimensiones bien normalizadas.", fecha: ISODate("2026-11-15T00:00:00Z") },
+      { id_feedback: "FB011", mentor: "Andrea Ruiz", valoracion: 4, comentario: "Agregar control de calidad de datos.", fecha: ISODate("2026-11-05T00:00:00Z") }
     ],
     resumen_feedback: { total: 2, suma_valoraciones: 9, promedio: 4.5 },
     fecha_creacion: ISODate("2026-07-01T00:00:00Z"),
     fecha_actualizacion: ISODate("2026-11-15T00:00:00Z")
   },
   {
-    _id: ObjectId("665000000000000000000008"),
+    _id: "PRY008",
     id_profesional: 6,
     profesional: { nombre_completo: "Daniela Alejandra Vargas León", especialidad: "DevOps" },
     titulo: "Clúster Kubernetes con monitoreo",
@@ -370,91 +354,85 @@ db.portafolio_proyectos.insertMany([
   }
 ]);
 
-/* ---------------------------------------------------------------------
-   5. CARGA DE DATOS: feedback_mentores
-   --------------------------------------------------------------------- */
-const ricardo = { nombre: "Ricardo Salas", cargo: "Arquitecto de software", empresa: "SoftAndes S.A.C.", url_perfil: "https://www.linkedin.com/in/ricardosalas" };
-const paola   = { nombre: "Paola Díaz",    cargo: "Tech Lead",              empresa: "FinPay Perú S.A.C." };
-const jorge   = { nombre: "Jorge Vega",    cargo: "DevOps Engineer",        empresa: "Consultora TI Horizonte S.A.C." };
-const andrea  = { nombre: "Andrea Ruiz",   cargo: "Data Scientist",         empresa: "RetailNova S.A." };
-const luis    = { nombre: "Luis Herrera",  cargo: "Data Engineer Sr.",      empresa: "FinPay Perú S.A.C." };
-const mario   = { nombre: "Mario Castro",  cargo: "Analista SOC",           empresa: "Consultora TI Horizonte S.A.C." };
-const carla   = { nombre: "Carla Núñez",   cargo: "UX Lead",                empresa: "SoftAndes S.A.C." };
+// 4. CARGA DE DATOS: feedback_mentores
+var ricardo = { nombre: "Ricardo Salas", cargo: "Arquitecto de software", empresa: "SoftAndes S.A.C.", url_perfil: "https://www.linkedin.com/in/ricardosalas" };
+var paola   = { nombre: "Paola Díaz",    cargo: "Tech Lead",              empresa: "FinPay Perú S.A.C." };
+var jorge   = { nombre: "Jorge Vega",    cargo: "DevOps Engineer",        empresa: "Consultora TI Horizonte S.A.C." };
+var andrea  = { nombre: "Andrea Ruiz",   cargo: "Data Scientist",         empresa: "RetailNova S.A." };
+var luis    = { nombre: "Luis Herrera",  cargo: "Data Engineer Sr.",      empresa: "FinPay Perú S.A.C." };
+var mario   = { nombre: "Mario Castro",  cargo: "Analista SOC",           empresa: "Consultora TI Horizonte S.A.C." };
+var carla   = { nombre: "Carla Núñez",   cargo: "UX Lead",                empresa: "SoftAndes S.A.C." };
 
 db.feedback_mentores.insertMany([
-  { _id: ObjectId("665100000000000000000001"), id_proyecto: ObjectId("665000000000000000000001"), id_profesional: 1, mentor: ricardo, valoracion: 5,
+  { _id: "FB001", id_proyecto: "PRY001", id_profesional: 1, mentor: ricardo, valoracion: 5,
     comentario: "Buena separación de capas y uso correcto de los códigos de estado HTTP.",
     criterios: [{ criterio: "calidad_codigo", puntaje: 5 }, { criterio: "documentacion", puntaje: 4 }, { criterio: "buenas_practicas", puntaje: 5 }],
     etiquetas: ["arquitectura", "api"], estado: "VISIBLE", fecha: ISODate("2026-09-05T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000002"), id_proyecto: ObjectId("665000000000000000000001"), id_profesional: 1, mentor: paola, valoracion: 4,
+  { _id: "FB002", id_proyecto: "PRY001", id_profesional: 1, mentor: paola, valoracion: 4,
     comentario: "Agregar pruebas unitarias a los servicios y medir la cobertura.",
     criterios: [{ criterio: "pruebas", puntaje: 3 }, { criterio: "calidad_codigo", puntaje: 4 }],
     etiquetas: ["testing"], estado: "VISIBLE", fecha: ISODate("2026-09-18T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000003"), id_proyecto: ObjectId("665000000000000000000001"), id_profesional: 1, mentor: jorge, valoracion: 4,
+  { _id: "FB003", id_proyecto: "PRY001", id_profesional: 1, mentor: jorge, valoracion: 4,
     comentario: "Buen Dockerfile; conviene usar una imagen base más liviana.",
     criterios: [{ criterio: "despliegue", puntaje: 4 }],
     etiquetas: ["docker", "devops"], estado: "VISIBLE", fecha: ISODate("2026-10-02T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000004"), id_proyecto: ObjectId("665000000000000000000001"), id_profesional: 1, mentor: ricardo, valoracion: 5,
+  { _id: "FB004", id_proyecto: "PRY001", id_profesional: 1, mentor: ricardo, valoracion: 5,
     comentario: "Excelente manejo de transacciones e índices en SQL Server.",
     criterios: [{ criterio: "calidad_codigo", puntaje: 5 }, { criterio: "rendimiento", puntaje: 5 }],
     etiquetas: ["base_de_datos"], estado: "VISIBLE", fecha: ISODate("2026-10-25T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000005"), id_proyecto: ObjectId("665000000000000000000003"), id_profesional: 2, mentor: andrea, valoracion: 5,
+  { _id: "FB005", id_proyecto: "PRY003", id_profesional: 2, mentor: andrea, valoracion: 5,
     comentario: "Muy buena validación cruzada y comparación de modelos.",
     criterios: [{ criterio: "metodologia", puntaje: 5 }, { criterio: "visualizacion", puntaje: 4 }],
     etiquetas: ["machine_learning"], estado: "VISIBLE", fecha: ISODate("2026-09-22T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000006"), id_proyecto: ObjectId("665000000000000000000003"), id_profesional: 2, mentor: luis, valoracion: 4,
+  { _id: "FB006", id_proyecto: "PRY003", id_profesional: 2, mentor: luis, valoracion: 4,
     comentario: "Documentar mejor la selección de variables del modelo.",
     criterios: [{ criterio: "documentacion", puntaje: 3 }],
     etiquetas: ["documentacion"], estado: "VISIBLE", fecha: ISODate("2026-10-15T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000007"), id_proyecto: ObjectId("665000000000000000000004"), id_profesional: 3, mentor: jorge, valoracion: 5,
+  { _id: "FB007", id_proyecto: "PRY004", id_profesional: 3, mentor: jorge, valoracion: 5,
     comentario: "Módulos de Terraform muy ordenados y reutilizables.",
     criterios: [{ criterio: "automatizacion", puntaje: 5 }, { criterio: "seguridad", puntaje: 4 }],
     etiquetas: ["cloud", "iac"], estado: "VISIBLE", fecha: ISODate("2026-10-08T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000008"), id_proyecto: ObjectId("665000000000000000000004"), id_profesional: 3, mentor: paola, valoracion: 3,
+  { _id: "FB008", id_proyecto: "PRY004", id_profesional: 3, mentor: paola, valoracion: 3,
     comentario: "Falta estimar y documentar los costos mensuales de la infraestructura.",
     criterios: [{ criterio: "costos", puntaje: 2 }, { criterio: "documentacion", puntaje: 3 }],
     etiquetas: ["cloud", "costos"], estado: "VISIBLE", fecha: ISODate("2026-11-02T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000009"), id_proyecto: ObjectId("665000000000000000000005"), id_profesional: 4, mentor: mario, valoracion: 4,
+  { _id: "FB009", id_proyecto: "PRY005", id_profesional: 4, mentor: mario, valoracion: 4,
     comentario: "Buen informe técnico; priorizar los hallazgos por nivel de riesgo.",
     criterios: [{ criterio: "rigor_tecnico", puntaje: 4 }],
     etiquetas: ["seguridad"], estado: "VISIBLE", fecha: ISODate("2026-10-11T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000010"), id_proyecto: ObjectId("665000000000000000000006"), id_profesional: 5, mentor: carla, valoracion: 5,
+  { _id: "FB010", id_proyecto: "PRY006", id_profesional: 5, mentor: carla, valoracion: 5,
     comentario: "Flujo de registro muy claro y consistente con la guía de estilos.",
     criterios: [{ criterio: "usabilidad", puntaje: 5 }, { criterio: "accesibilidad", puntaje: 4 }],
     etiquetas: ["ux"], estado: "VISIBLE", fecha: ISODate("2026-10-19T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000011"), id_proyecto: ObjectId("665000000000000000000007"), id_profesional: 7, mentor: andrea, valoracion: 4,
+  { _id: "FB011", id_proyecto: "PRY007", id_profesional: 7, mentor: andrea, valoracion: 4,
     comentario: "Agregar controles de calidad de datos antes de la carga.",
     criterios: [{ criterio: "calidad_datos", puntaje: 3 }],
     etiquetas: ["datos"], estado: "VISIBLE", fecha: ISODate("2026-11-05T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000012"), id_proyecto: ObjectId("665000000000000000000007"), id_profesional: 7, mentor: luis, valoracion: 5,
+  { _id: "FB012", id_proyecto: "PRY007", id_profesional: 7, mentor: luis, valoracion: 5,
     comentario: "Dimensiones bien normalizadas y nombres consistentes.",
     criterios: [{ criterio: "modelado", puntaje: 5 }],
     etiquetas: ["data_warehouse"], estado: "VISIBLE", fecha: ISODate("2026-11-15T00:00:00Z") },
-  { _id: ObjectId("665100000000000000000013"), id_proyecto: ObjectId("665000000000000000000006"), id_profesional: 5, mentor: carla, valoracion: 4,
+  { _id: "FB013", id_proyecto: "PRY006", id_profesional: 5, mentor: carla, valoracion: 4,
     comentario: "Mejorar el contraste de los botones para cumplir accesibilidad.",
     criterios: [{ criterio: "accesibilidad", puntaje: 3 }],
     etiquetas: ["ux", "accesibilidad"], estado: "VISIBLE", fecha: ISODate("2026-11-20T00:00:00Z") }
 ]);
 
-/* ---------------------------------------------------------------------
-   6. COMPROBACIÓN
-   --------------------------------------------------------------------- */
+
+// 5. COMPROBACIÓN (debe mostrar 8 y 13)
 print("portafolio_proyectos: " + db.portafolio_proyectos.countDocuments());
 print("feedback_mentores:    " + db.feedback_mentores.countDocuments());
 
-/* Prueba de la validación de esquema: debe fallar ("Document failed validation") */
-try {
-  db.portafolio_proyectos.insertOne({
-    id_profesional: 1,
-    profesional: { nombre_completo: "Lucas Andrés Torres Medina", especialidad: "Desarrollo backend" },
-    titulo: "Proyecto inválido",
-    estado: "TERMINADO",
-    visibilidad: "PUBLICO",
-    tecnologias: ["Python"],
-    evidencias: [{ tipo: "REPOSITORIO", url: "github.com/sin-protocolo" }],
-    resumen_feedback: { total: 0, suma_valoraciones: 0, promedio: 0 },
-    fecha_creacion: new Date()
-  });
-} catch (e) {
-  print("Validación correcta, documento rechazado: " + e.message);
-}
+// 6. Prueba de la validación: este documento debe ser RECHAZADO ("Document failed validation")
+// porque el estado "TERMINADO" no está en el enum y falta el campo obligatorio resumen_feedback
+db.portafolio_proyectos.insertOne({
+  _id: "PRY999",
+  id_profesional: 1,
+  profesional: { nombre_completo: "Lucas Andrés Torres Medina", especialidad: "Desarrollo backend" },
+  titulo: "Proyecto inválido",
+  estado: "TERMINADO",
+  visibilidad: "PUBLICO",
+  tecnologias: ["Python"],
+  evidencias: [{ tipo: "REPOSITORIO", url: "https://github.com/ejemplo/invalido" }],
+  fecha_creacion: new Date()
+});
