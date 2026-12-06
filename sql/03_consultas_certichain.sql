@@ -1,8 +1,8 @@
-/* =====================================================================
+﻿/* =====================================================================
    CertiChain Academy - EduTech Solutions
    Script 03: consultas, procedimientos almacenados y reportes
-   Requisito previo: scripts DDL (4.3.1) y 02_objetos_y_carga_certichain.sql
-   Ejecutar los bloques en el orden en que aparecen.
+   Requisito previo: 01_ddl_certichain.sql y 02_objetos_y_carga_certichain.sql
+   Ejecutar los bloques en el orden en que aparecen (o todo con F5).
    ===================================================================== */
 USE CertiChainAcademy;
 GO
@@ -87,32 +87,58 @@ HAVING SUM(CASE WHEN c.estado IN ('REVOCADA', 'EXPIRADA') THEN 1 ELSE 0 END) > 0
 ORDER BY porcentaje_no_vigentes DESC, total_credenciales DESC;
 GO
 
-/* R3. Profesionales con más credenciales vigentes que el promedio (RF09, RN04)
-   Técnicas: subconsulta en FROM, subconsulta correlacionada, HAVING */
-SELECT p.id_profesional,
-       CONCAT(p.nombres, ' ', p.apellidos) AS profesional,
-       p.especialidad,
-       COUNT(*)                            AS credenciales_vigentes,
-       prom.promedio                       AS promedio_plataforma
-FROM Profesional p
-JOIN Credencial c ON c.id_profesional = p.id_profesional
-CROSS JOIN (SELECT CAST(AVG(CAST(t.cantidad AS DECIMAL(6, 2))) AS DECIMAL(6, 2)) AS promedio
-            FROM (SELECT p2.id_profesional,
-                         (SELECT COUNT(*)
-                          FROM Credencial c2
-                          WHERE c2.id_profesional = p2.id_profesional
-                            AND c2.estado = 'VERIFICADA'
-                            AND (c2.fecha_expiracion IS NULL
-                                 OR c2.fecha_expiracion >= CAST(GETDATE() AS DATE))) AS cantidad
-                  FROM Profesional p2
-                  WHERE p2.estado = 'ACTIVO') t) prom
-WHERE p.estado = 'ACTIVO'
-  AND c.estado = 'VERIFICADA'
-  AND (c.fecha_expiracion IS NULL OR c.fecha_expiracion >= CAST(GETDATE() AS DATE))
-GROUP BY p.id_profesional, p.nombres, p.apellidos, p.especialidad, prom.promedio
-HAVING COUNT(*) > prom.promedio
-ORDER BY credenciales_vigentes DESC, profesional;
+/* R3. Reporte de profesionales con más credenciales vigentes que el promedio (RF09, RN04)
+   Técnicas: procedimiento, subconsulta en FROM, subconsulta correlacionada, HAVING, TRY-CATCH */
+CREATE OR ALTER PROCEDURE usp_ReporteTalentoDestacado
+    @especialidad VARCHAR(80) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    BEGIN TRY
+        IF NOT EXISTS (SELECT 1 FROM Profesional WHERE estado = 'ACTIVO')
+            THROW 50111, 'No hay profesionales activos para calcular el promedio.', 1;
+
+        IF @especialidad IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM Profesional
+                           WHERE estado = 'ACTIVO' AND especialidad = @especialidad)
+            THROW 50112, 'No existen profesionales activos con la especialidad indicada.', 1;
+
+        SELECT p.id_profesional,
+               CONCAT(p.nombres, ' ', p.apellidos) AS profesional,
+               p.especialidad,
+               COUNT(*)                            AS credenciales_vigentes,
+               prom.promedio                       AS promedio_plataforma
+        FROM Profesional p
+        JOIN Credencial c ON c.id_profesional = p.id_profesional
+        CROSS JOIN (SELECT CAST(AVG(CAST(t.cantidad AS DECIMAL(6, 2))) AS DECIMAL(6, 2)) AS promedio
+                    FROM (SELECT p2.id_profesional,
+                                 (SELECT COUNT(*)
+                                  FROM Credencial c2
+                                  WHERE c2.id_profesional = p2.id_profesional
+                                    AND c2.estado = 'VERIFICADA'
+                                    AND (c2.fecha_expiracion IS NULL
+                                         OR c2.fecha_expiracion >= CAST(GETDATE() AS DATE))) AS cantidad
+                          FROM Profesional p2
+                          WHERE p2.estado = 'ACTIVO') t) prom
+        WHERE p.estado = 'ACTIVO'
+          AND c.estado = 'VERIFICADA'
+          AND (c.fecha_expiracion IS NULL OR c.fecha_expiracion >= CAST(GETDATE() AS DATE))
+          AND (@especialidad IS NULL OR p.especialidad = @especialidad)
+        GROUP BY p.id_profesional, p.nombres, p.apellidos, p.especialidad, prom.promedio
+        HAVING COUNT(*) > prom.promedio
+        ORDER BY credenciales_vigentes DESC, profesional;
+    END TRY
+    BEGIN CATCH
+        THROW;
+    END CATCH
+END;
 GO
+
+EXEC usp_ReporteTalentoDestacado;
+GO
+-- Caso inválido (error 50112): especialidad sin profesionales activos
+-- EXEC usp_ReporteTalentoDestacado @especialidad = 'Astronomía';
 
 /* =====================================================================
    INTEGRANTE: Maylle Gomez, Diego Stefano
@@ -469,26 +495,58 @@ GO
 EXEC usp_AvanceRutaProfesional @id_profesional = 1;
 GO
 
-/* F2. Uso del servicio de verificación por empresa (RF07, RF16, RN08)
-   Técnicas: GROUP BY, HAVING, DATEDIFF, agregados condicionales */
-SELECT e.razon_social,
-       e.plan_suscripcion,
-       COUNT(sv.id_solicitud)                                               AS total_solicitudes,
-       SUM(CASE WHEN sv.estado_solicitud = 'ATENDIDA' THEN 1 ELSE 0 END)     AS atendidas,
-       SUM(CASE WHEN sv.resultado = 'VALIDA'    THEN 1 ELSE 0 END)           AS validas,
-       SUM(CASE WHEN sv.resultado = 'NO_VALIDA' THEN 1 ELSE 0 END)           AS no_validas,
-       CAST(100.0 * SUM(CASE WHEN sv.resultado = 'VALIDA' THEN 1 ELSE 0 END)
-            / NULLIF(SUM(CASE WHEN sv.estado_solicitud = 'ATENDIDA' THEN 1 ELSE 0 END), 0)
-            AS DECIMAL(5, 2))                                               AS porcentaje_validas,
-       CAST(AVG(CAST(DATEDIFF(MINUTE, sv.fecha_solicitud, sv.fecha_respuesta) AS DECIMAL(10, 2)) / 60)
-            AS DECIMAL(10, 2))                                              AS promedio_horas_respuesta
-FROM Empresa e
-JOIN Reclutador r              ON r.id_empresa     = e.id_empresa
-JOIN Solicitud_Verificacion sv ON sv.id_reclutador = r.id_reclutador
-GROUP BY e.id_empresa, e.razon_social, e.plan_suscripcion
-HAVING COUNT(sv.id_solicitud) >= 2
-ORDER BY total_solicitudes DESC, porcentaje_validas DESC;
+/* F2. Reporte de uso del servicio de verificación por empresa (RF07, RF16, RN08)
+   Técnicas: procedimiento almacenado, GROUP BY, HAVING, DATEDIFF, agregados condicionales,
+             subconsulta EXISTS, IF-ELSE, TRY-CATCH */
+CREATE OR ALTER PROCEDURE usp_ReporteUsoVerificacionEmpresa
+    @min_solicitudes INT = 2
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    BEGIN TRY
+        IF @min_solicitudes IS NULL OR @min_solicitudes < 1
+        BEGIN
+            THROW 50402, 'El mínimo de solicitudes debe ser 1 o mayor.', 1;
+        END
+        ELSE IF NOT EXISTS (SELECT 1
+                            FROM Solicitud_Verificacion
+                            WHERE estado_solicitud = 'ATENDIDA')
+        BEGIN
+            THROW 50403, 'No existen solicitudes atendidas para generar el reporte.', 1;
+        END;
+
+        SELECT e.razon_social,
+               e.plan_suscripcion,
+               COUNT(sv.id_solicitud)                                               AS total_solicitudes,
+               SUM(CASE WHEN sv.estado_solicitud = 'ATENDIDA' THEN 1 ELSE 0 END)     AS atendidas,
+               SUM(CASE WHEN sv.resultado = 'VALIDA'    THEN 1 ELSE 0 END)           AS validas,
+               SUM(CASE WHEN sv.resultado = 'NO_VALIDA' THEN 1 ELSE 0 END)           AS no_validas,
+               CAST(100.0 * SUM(CASE WHEN sv.resultado = 'VALIDA' THEN 1 ELSE 0 END)
+                    / NULLIF(SUM(CASE WHEN sv.estado_solicitud = 'ATENDIDA' THEN 1 ELSE 0 END), 0)
+                    AS DECIMAL(5, 2))                                               AS porcentaje_validas,
+               CAST(AVG(CAST(DATEDIFF(MINUTE, sv.fecha_solicitud, sv.fecha_respuesta) AS DECIMAL(10, 2)) / 60)
+                    AS DECIMAL(10, 2))                                              AS promedio_horas_respuesta
+        FROM Empresa e
+        JOIN Reclutador r              ON r.id_empresa     = e.id_empresa
+        JOIN Solicitud_Verificacion sv ON sv.id_reclutador = r.id_reclutador
+        GROUP BY e.id_empresa, e.razon_social, e.plan_suscripcion
+        HAVING COUNT(sv.id_solicitud) >= @min_solicitudes
+        ORDER BY total_solicitudes DESC, porcentaje_validas DESC;
+
+        IF @@ROWCOUNT = 0
+            PRINT CONCAT('Ninguna empresa registra ', @min_solicitudes, ' o más solicitudes.');
+    END TRY
+    BEGIN CATCH
+        THROW;
+    END CATCH
+END;
 GO
+
+EXEC usp_ReporteUsoVerificacionEmpresa @min_solicitudes = 2;
+GO
+-- Caso inválido (error 50402):
+-- EXEC usp_ReporteUsoVerificacionEmpresa @min_solicitudes = 0;
 
 /* F3. Brecha de habilidades: demanda de las rutas vs. cobertura real (RF10, RF11, RN07)
    Técnicas: subconsulta en FROM, subconsultas correlacionadas, NOT EXISTS */
@@ -539,6 +597,19 @@ GO
    ===================================================================== */
 SET STATISTICS IO ON;
 SET STATISTICS TIME ON;
+
+/* Comparación antes / después del índice (RNF02):
+   INDEX(0) obliga al optimizador a recorrer la tabla completa (sin usar el índice único);
+   la segunda consulta deja que use UQ_Credencial_codigo_verificacion.
+   Comparar en la pestaña Mensajes las lecturas lógicas y en el plan el operador
+   (Clustered Index Scan frente a Index Seek). */
+SELECT codigo_verificacion, titulo, estado
+FROM Credencial WITH (INDEX(0))
+WHERE codigo_verificacion = 'CCA-2025-0014';
+
+SELECT codigo_verificacion, titulo, estado
+FROM Credencial
+WHERE codigo_verificacion = 'CCA-2025-0014';
 
 SELECT codigo_verificacion, titular, institucion_emisora, credencial, vigencia
 FROM dbo.vw_Verificacion_Publica

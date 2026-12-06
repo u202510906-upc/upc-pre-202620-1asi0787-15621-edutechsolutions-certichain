@@ -1,4 +1,4 @@
-/* =====================================================================
+﻿/* =====================================================================
    CertiChain Academy - EduTech Solutions
    Script 02: objetos programables, índices y carga de datos
    Motor: Microsoft SQL Server 2016 o superior
